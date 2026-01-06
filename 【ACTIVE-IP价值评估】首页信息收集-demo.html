@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ACTIVE IP 价值评估系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4F46E5',
+                        secondary: '#6366F1',
+                        accent: '#818CF8',
+                        neutral: '#F3F4F6',
+                        dark: '#1F2937',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .slide-thumb {
+                @apply w-5 h-5 rounded-full bg-primary border-2 border-white shadow-md cursor-pointer;
+            }
+            .selected-option {
+                @apply bg-primary text-white border-primary;
+            }
+            .collapsible-header {
+                @apply flex items-center justify-between p-3 bg-neutral rounded-lg cursor-pointer transition-all duration-300 hover:bg-gray-200;
+            }
+            .form-step {
+                @apply bg-white rounded-xl shadow-lg p-5 mb-6 transition-all duration-300 hover:shadow-xl;
+            }
+            .chart-container {
+                @apply w-full h-80 mt-6 relative;
+            }
+            .chart-annotation {
+                @apply absolute text-sm font-medium;
+            }
+            /* 散点图样式 */
+            .scatter-plot {
+                width: 100%;
+                height: 100%;
+                position: relative;
+            }
+            .data-point {
+                position: absolute;
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                transform: translate(-50%, -50%);
+                transition: all 0.3s ease;
+            }
+            .data-point:hover {
+                transform: translate(-50%, -50%) scale(1.5);
+            }
+            .data-point:hover::after {
+                content: attr(data-name);
+                position: absolute;
+                top: -25px;
+                left: 50%;
+                transform: translateX(-50%);
+                background-color: rgba(0, 0, 0, 0.8);
+                color: white;
+                padding: 2px 6px;
+                border-radius: 3px;
+                font-size: 12px;
+                white-space: nowrap;
+            }
+            /* 左上角蓝色 - 蓝海词 */
+            .top-left {
+                background-color: #1e90ff;
+            }
+            /* 右上角红色 - 红海词 */
+            .top-right {
+                background-color: #ff4757;
+            }
+            /* 左下角青色 - 初生词 */
+            .bottom-left {
+                background-color: #00ced1;
+            }
+            /* 右下角灰色 - 衰退词 */
+            .bottom-right {
+                background-color: #a9a9a9;
+            }
+            .axis-line {
+                position: absolute;
+                background-color: #ddd;
+            }
+            .x-axis {
+                width: 100%;
+                height: 1px;
+                bottom: 0;
+                left: 0;
+            }
+            .y-axis {
+                width: 1px;
+                height: 100%;
+                top: 0;
+                left: 0;
+            }
+            .quadrant-line {
+                position: absolute;
+                background-color: #eee;
+                z-index: 1;
+            }
+            .vertical-line {
+                width: 1px;
+                height: 100%;
+                top: 0;
+                left: 50%;
+            }
+            .horizontal-line {
+                width: 100%;
+                height: 1px;
+                top: 50%;
+                left: 0;
+            }
+            .industry-tag {
+                @apply bg-primary/10 text-primary px-3 py-1 rounded-full text-sm font-medium;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans text-dark">
+    <div class="container mx-auto px-4 py-8 max-w-5xl">
+        <!-- 页面标题 -->
+        <div class="text-center mb-10">
+            <h1 class="text-[clamp(1.8rem,3vw,2.5rem)] font-bold text-dark mb-2">ACTIVE IP 价值评估与深度合作</h1>
+            <p class="text-gray-600 text-lg">精准评估 IP 价值，助力商业决策</p>
+        </div>
+
+        <!-- 报错提示 -->
+        <div id="errorAlert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 hidden">
+            <i class="fa fa-exclamation-circle mr-2"></i>请输入有效的信息
+        </div>
+
+        <!-- 表单主体 -->
+        <form id="ipAnalysisForm" class="space-y-6">
+            <!-- Step1：选择使用目的（单选） -->
+            <div class="form-step">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <span class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center mr-3 text-sm">1</span>
+                    选择使用目的
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <label class="border-2 border-gray-200 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="purpose" value="pre-investment" class="mr-2" required>
+                        <span>投前IP评估</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="purpose" value="hot-investment" class="mr-2">
+                        <span>IP热点追投</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="purpose" value="post-investment" class="mr-2">
+                        <span>IP投后评估</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="purpose" value="competitor-analysis" class="mr-2">
+                        <span>竞品/行业IP分析</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Step2：选择客户行业（折叠选项，新增选中显示功能） -->
+            <div class="form-step">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <span class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center mr-3 text-sm">2</span>
+                    选择客户行业
+                </h2>
+                <!-- 折叠面板头部 - 会动态显示选中的行业 -->
+                <div class="collapsible-header" id="industryHeader">
+                    <div class="flex items-center w-full">
+                        <span id="industryDisplayText">点击选择行业</span>
+                        <!-- 选中后显示的行业标签 -->
+                        <span id="selectedIndustryTag" class="industry-tag ml-3 hidden"></span>
+                    </div>
+                    <i class="fa fa-chevron-down transition-transform duration-300"></i>
+                </div>
+                <!-- 行业选项内容 -->
+                <div id="industryContent" class="hidden mt-3 grid grid-cols-2 md:grid-cols-3 gap-3 p-3 bg-gray-50 rounded-lg">
+                    <label class="border border-gray-200 rounded-lg p-3 cursor-pointer hover:bg-gray-100">
+                        <input type="radio" name="industry" value="milk-powder" class="mr-2" data-label="奶粉">
+                        <span>奶粉</span>
+                    </label>
+                    <label class="border border-gray-200 rounded-lg p-3 cursor-pointer hover:bg-gray-100">
+                        <input type="radio" name="industry" value="food" class="mr-2" data-label="食品">
+                        <span>食品</span>
+                    </label>
+                    <label class="border border-gray-200 rounded-lg p-3 cursor-pointer hover:bg-gray-100">
+                        <input type="radio" name="industry" value="fmcg" class="mr-2" data-label="快消">
+                        <span>快消</span>
+                    </label>
+                    <label class="border border-gray-200 rounded-lg p-3 cursor-pointer hover:bg-gray-100">
+                        <input type="radio" name="industry" value="dairy" class="mr-2" data-label="乳制品">
+                        <span>乳制品</span>
+                    </label>
+                    <label class="border border-gray-200 rounded-lg p-3 cursor-pointer hover:bg-gray-100">
+                        <input type="radio" name="industry" value="beauty" class="mr-2" data-label="美妆">
+                        <span>美妆</span>
+                    </label>
+                    <div class="flex items-center border border-gray-200 rounded-lg p-3">
+                        <input type="radio" name="industry" value="other" id="otherIndustry" class="mr-2" data-label="其他">
+                        <label for="otherIndustry" class="cursor-pointer mr-2">其他</label>
+                        <input type="text" name="industry-other" placeholder="请输入行业名称" class="border-none outline-none bg-transparent flex-1 placeholder-gray-400">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step3：选择时间维度 -->
+            <div class="form-step">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <span class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center mr-3 text-sm">3</span>
+                    选择分析时间维度
+                </h2>
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">时间区间：2024年-2026年</label>
+                    <div class="relative h-2 bg-gray-200 rounded-full mb-6">
+                        <div class="absolute top-0 left-0 h-full bg-primary rounded-full" style="left: 25%; right: 50%;"></div>
+                        <div class="slide-thumb absolute" style="left: 25%; top: 50%; transform: translate(-50%, -50%);" id="startSlider"></div>
+                        <div class="slide-thumb absolute" style="left: 50%; top: 50%; transform: translate(-50%, -50%);" id="endSlider"></div>
+                    </div>
+                    <div class="flex justify-between items-center mb-6">
+                        <div class="text-center">
+                            <p class="text-sm text-gray-500">开始时间</p>
+                            <p class="font-medium" id="startDate">2025-01-01</p>
+                        </div>
+                        <div class="text-gray-400">至</div>
+                        <div class="text-center">
+                            <p class="text-sm text-gray-500">结束时间</p>
+                            <p class="font-medium" id="endDate">2025-12-31</p>
+                        </div>
+                    </div>
+
+                    <!-- 快捷季度按钮 -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
+                        <button type="button" class="time-quick-btn border border-gray-200 rounded-lg p-3 hover:bg-gray-50 relative">
+                            Q1
+                            <span class="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full tooltip" title="包含春节、38女神节"></span>
+                        </button>
+                        <button type="button" class="time-quick-btn border border-gray-200 rounded-lg p-3 hover:bg-gray-50 relative">
+                            Q2
+                            <span class="absolute top-1 right-1 w-2 h-2 bg-blue-500 rounded-full tooltip" title="包含618电商节"></span>
+                        </button>
+                        <button type="button" class="time-quick-btn border border-gray-200 rounded-lg p-3 hover:bg-gray-50 relative">
+                            Q3
+                            <span class="absolute top-1 right-1 w-2 h-2 bg-green-500 rounded-full tooltip" title="包含暑假、中秋"></span>
+                        </button>
+                        <button type="button" class="time-quick-btn border border-gray-200 rounded-lg p-3 hover:bg-gray-50 relative">
+                            Q4
+                            <span class="absolute top-1 right-1 w-2 h-2 bg-orange-500 rounded-full tooltip" title="包含国庆、双11、双12"></span>
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500 text-center">点击快捷按钮快速选择季度，彩色圆点为重要时间节点提示</p>
+                </div>
+            </div>
+
+            <!-- Step4：选择IP类型（单选） -->
+            <div class="form-step">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <span class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center mr-3 text-sm">4</span>
+                    选择IP类型
+                </h2>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="drama" class="mr-1">
+                        <span>长剧</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="variety" class="mr-1">
+                        <span>综艺</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="movie" class="mr-1">
+                        <span>电影</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="short-drama" class="mr-1">
+                        <span>短剧</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="anime" class="mr-1">
+                        <span>动漫/动画</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="game" class="mr-1">
+                        <span>游戏</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="toy" class="mr-1">
+                        <span>潮玩</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="sports" class="mr-1">
+                        <span>体育赛事</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="celebrity" class="mr-1">
+                        <span>明星/KOL</span>
+                    </label>
+                    <label class="border-2 border-gray-200 rounded-lg p-3 text-center cursor-pointer transition-all duration-200 hover:border-primary">
+                        <input type="radio" name="ip-type" value="tourism" class="mr-1">
+                        <span>文旅</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Step5：补充信息与提交（可选额外信息输入） -->
+            <div class="form-step">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <span class="bg-primary text-white w-8 h-8 rounded-full flex items-center justify-center mr-3 text-sm">5</span>
+                    补充信息与提交
+                </h2>
+                <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div class="w-full md:w-1/2">
+                        <!-- 可选额外信息输入框 -->
+                        <label for="additionalInfo" class="block text-gray-700 mb-2">额外信息（可选）</label>
+                        <textarea id="additionalInfo" name="additional-info" rows="6" class="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-primary focus:outline-none transition-colors" placeholder="请输入补充信息，如IP背景、合作需求、特殊说明等（可选填）"></textarea>
+                    </div>
+                    <div class="w-full md:w-1/2 flex flex-col justify-center">
+                        <div class="bg-neutral rounded-lg p-4 mb-4">
+                            <h3 class="font-medium text-gray-800 mb-2 flex items-center">
+                                <i class="fa fa-info-circle mr-2 text-primary"></i>
+                                补充信息说明
+                            </h3>
+                            <ul class="text-sm text-gray-600 space-y-1">
+                                <li class="flex items-start">
+                                    <i class="fa fa-check-circle text-green-500 mt-1 mr-2"></i>
+                                    <span>此栏为可选填项，您可以根据实际需求输入补充信息</span>
+                                </li>
+                                <li class="flex items-start">
+                                    <i class="fa fa-check-circle text-green-500 mt-1 mr-2"></i>
+                                    <span>建议填写IP相关的特殊说明、合作期望或其他有助于评估的信息</span>
+                                </li>
+                                <li class="flex items-start">
+                                    <i class="fa fa-check-circle text-green-500 mt-1 mr-2"></i>
+                                    <span>输入完成后点击下方按钮开始评估流程</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="submit" class="w-full bg-primary hover:bg-primary/90 text-white font-medium py-3 px-4 rounded-lg transition-colors flex items-center justify-center">
+                            <i class="fa fa-bar-chart mr-2"></i>
+                            开始评估
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        // 等待DOM加载完成
+        document.addEventListener('DOMContentLoaded', function() {
+            // 客户行业折叠面板交互
+            const industryHeader = document.getElementById('industryHeader');
+            const industryContent = document.getElementById('industryContent');
+            const industryDisplayText = document.getElementById('industryDisplayText');
+            const selectedIndustryTag = document.getElementById('selectedIndustryTag');
+            const industryRadios = document.querySelectorAll('input[name="industry"]');
+            const otherIndustryInput = document.querySelector('input[name="industry-other"]');
+
+            // 折叠面板展开/收起
+            industryHeader.addEventListener('click', function() {
+                const isHidden = industryContent.classList.contains('hidden');
+                if (isHidden) {
+                    industryContent.classList.remove('hidden');
+                    industryHeader.querySelector('i').classList.add('rotate-180');
+                } else {
+                    industryContent.classList.add('hidden');
+                    industryHeader.querySelector('i').classList.remove('rotate-180');
+                }
+            });
+
+            // 行业选择逻辑
+            industryRadios.forEach(radio => {
+                radio.addEventListener('change', function() {
+                    const isOther = this.value === 'other';
+                    const label = this.dataset.label || '';
+                    
+                    // 更新显示文本和标签
+                    if (isOther) {
+                        industryDisplayText.textContent = '其他行业';
+                        selectedIndustryTag.textContent = '其他';
+                        otherIndustryInput.classList.remove('hidden');
+                        otherIndustryInput.focus();
+                    } else {
+                        industryDisplayText.textContent = label;
+                        selectedIndustryTag.textContent = label;
+                        otherIndustryInput.classList.add('hidden');
+                        otherIndustryInput.value = '';
+                    }
+                    
+                    // 显示选中标签
+                    selectedIndustryTag.classList.remove('hidden');
+                    
+                    // 收起折叠面板
+                    industryContent.classList.add('hidden');
+                    industryHeader.querySelector('i').classList.remove('rotate-180');
+                });
+            });
+
+            // 其他行业输入框交互
+            otherIndustryInput.addEventListener('input', function() {
+                const value = this.value.trim();
+                if (value) {
+                    selectedIndustryTag.textContent = `其他：${value}`;
+                } else {
+                    selectedIndustryTag.textContent = '其他';
+                }
+            });
+
+            // 时间滑块交互
+            const startSlider = document.getElementById('startSlider');
+            const endSlider = document.getElementById('endSlider');
+            const startDateDisplay = document.getElementById('startDate');
+            const endDateDisplay = document.getElementById('endDate');
+            const sliderTrack = document.querySelector('.relative.h-2.bg-gray-200');
+            const sliderFill = document.querySelector('.absolute.top-0.left-0.h-full.bg-primary');
+            
+            // 时间范围配置（2024-2026年，共24个月）
+            const startYear = 2024;
+            const endYear = 2026;
+            const totalMonths = (endYear - startYear) * 12;
+            let startPosition = 25; // 初始位置（2025-01）
+            let endPosition = 50;   // 初始位置（2025-12）
+
+            // 更新滑块和日期显示
+            function updateSlider() {
+                // 更新滑块位置
+                startSlider.style.left = `${startPosition}%`;
+                endSlider.style.left = `${endPosition}%`;
+                // 更新填充区域
+                sliderFill.style.left = `${startPosition}%`;
+                sliderFill.style.right = `${100 - endPosition}%`;
+                
+                // 计算对应的日期
+                const startMonthIndex = Math.floor((startPosition / 100) * totalMonths);
+                const endMonthIndex = Math.floor((endPosition / 100) * totalMonths);
+                
+                const startYearCalc = startYear + Math.floor(startMonthIndex / 12);
+                const startMonthCalc = (startMonthIndex % 12) + 1;
+                
+                const endYearCalc = startYear + Math.floor(endMonthIndex / 12);
+                const endMonthCalc = (endMonthIndex % 12) + 1;
+                
+                // 格式化日期显示
+                startDateDisplay.textContent = `${startYearCalc}-${String(startMonthCalc).padStart(2, '0')}-01`;
+                endDateDisplay.textContent = `${endYearCalc}-${String(endMonthCalc).padStart(2, '0')}-${new Date(endYearCalc, endMonthCalc, 0).getDate()}`;
+            }
+
+            // 初始化滑块
+            updateSlider();
+
+            // 滑块拖动逻辑
+            let isDragging = false;
+            let currentSlider = null;
+
+            // 鼠标/触摸事件处理
+            function handleDragStart(e) {
+                isDragging = true;
+                currentSlider = this;
+                
+                // 添加拖动状态样式
+                this.classList.add('scale-125');
+                document.body.classList.add('cursor-grabbing');
+                
+                // 阻止默认行为
+                e.preventDefault();
+            }
+
+            function handleDragEnd() {
+                isDragging = false;
+                currentSlider = null;
+                
+                // 移除拖动状态样式
+                startSlider.classList.remove('scale-125');
+                endSlider.classList.remove('scale-125');
+                document.body.classList.remove('cursor-grabbing');
+            }
+
+            function handleDragMove(e) {
+                if (!isDragging || !currentSlider) return;
+                
+                // 获取鼠标/触摸位置
+                let clientX;
+                if (e.type === 'touchmove') {
+                    clientX = e.touches[0].clientX;
+                } else {
+                    clientX = e.clientX;
+                }
+                
+                // 计算滑块轨道的边界
+                const trackRect = sliderTrack.getBoundingClientRect();
+                const trackWidth = trackRect.width;
+                let position = ((clientX - trackRect.left) / trackWidth) * 100;
+                
+                // 限制位置在0-100%之间
+                position = Math.max(0, Math.min(100, position));
+                
+                // 更新对应的滑块位置
+                if (currentSlider === startSlider) {
+                    startPosition = Math.min(position, endPosition - 5); // 确保开始滑块在结束滑块左边，且有最小间距
+                } else if (currentSlider === endSlider) {
+                    endPosition = Math.max(position, startPosition + 5); // 确保结束滑块在开始滑块右边，且有最小间距
+                }
+                
+                // 更新滑块显示
+                updateSlider();
+            }
+
+            // 绑定滑块事件
+            startSlider.addEventListener('mousedown', handleDragStart);
+            endSlider.addEventListener('mousedown', handleDragStart);
+            document.addEventListener('mousemove', handleDragMove);
+            document.addEventListener('mouseup', handleDragEnd);
+
+            // 支持触摸设备
+            startSlider.addEventListener('touchstart', handleDragStart);
+            endSlider.addEventListener('touchstart', handleDragStart);
+            document.addEventListener('touchmove', handleDragMove);
+            document.addEventListener('touchend', handleDragEnd);
+
+            // 季度快捷按钮
+            const quickButtons = document.querySelectorAll('.time-quick-btn');
+            const quarterPositions = {
+                'Q1': { start: 0, end: 25 },    // 2024-Q1
+                'Q2': { start: 25, end: 50 },  // 2024-Q2
+                'Q3': { start: 50, end: 75 },  // 2024-Q3
+                'Q4': { start: 75, end: 100 }  // 2024-Q4
+            };
+
+            quickButtons.forEach(button => {
+                button.addEventListener('click', function() {
+                    const quarter = this.textContent.trim();
+                    if (quarterPositions[quarter]) {
+                        startPosition = quarterPositions[quarter].start;
+                        endPosition = quarterPositions[quarter].end;
+                        updateSlider();
+                        
+                        // 高亮选中的季度按钮
+                        quickButtons.forEach(btn => btn.classList.remove('selected-option'));
+                        this.classList.add('selected-option');
+                    }
+                });
+            });
+
+            // 表单提交处理
+            const ipAnalysisForm = document.getElementById('ipAnalysisForm');
+            const additionalInfo = document.getElementById('additionalInfo');
+            const errorAlert = document.getElementById('errorAlert');
+
+            ipAnalysisForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                
+                // 验证行业选择（如果是其他行业，需要输入行业名称）
+                const selectedIndustry = document.querySelector('input[name="industry"]:checked');
+                if (selectedIndustry && selectedIndustry.value === 'other' && !otherIndustryInput.value.trim()) {
+                    errorAlert.classList.remove('hidden');
+                    errorAlert.querySelector('span').textContent = '请输入其他行业的名称';
+                    otherIndustryInput.focus();
+                    return;
+                }
+                
+                // 隐藏错误提示
+                errorAlert.classList.add('hidden');
+                
+                // 处理补充信息（可选，有则获取）
+                const additionalText = additionalInfo.value.trim();
+                const infoSummary = additionalText ? `，补充信息：${additionalText.substring(0, 50)}...` : '';
+                
+                // 弹窗提示提交成功
+                alert(`评估请求已提交！${infoSummary}\n我们将根据您提供的信息进行IP价值分析，请耐心等待结果。`);
+                
+                // 实际项目中可以在这里发起API请求，携带表单所有数据
+            });
+        });
+    </script>
+</body>
+</html>
